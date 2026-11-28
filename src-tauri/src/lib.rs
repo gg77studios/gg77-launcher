@@ -107,8 +107,10 @@ fn open_game_window(app: &AppHandle, id: &str, url: WebviewUrl, title: &str) -> 
 }
 
 /// Jogo publicado na web: abre o endereço numa janela própria.
+/// `async` de propósito: comando síncrono roda na thread principal e, no Windows,
+/// criar a janela WebView2 dali trava (deadlock). Comando async roda fora dela.
 #[tauri::command]
-fn launch_game(app: AppHandle, game_id: String, url: String, title: String) -> Result<(), String> {
+async fn launch_game(app: AppHandle, game_id: String, url: String, title: String) -> Result<(), String> {
     let id = slug(&game_id);
     if id.is_empty() {
         return Err("id de jogo inválido".into());
@@ -121,8 +123,9 @@ fn launch_game(app: AppHandle, game_id: String, url: String, title: String) -> R
 }
 
 /// Jogo instalado: abre a versão ativa pelo protocolo `gg77game`.
+/// `async` pelo mesmo motivo de `launch_game` (deadlock no Windows).
 #[tauri::command]
-fn launch_installed_game(app: AppHandle, game_id: String, title: String) -> Result<(), String> {
+async fn launch_installed_game(app: AppHandle, game_id: String, title: String) -> Result<(), String> {
     let id = slug(&game_id);
     if packages::active_root(&app, &id).is_none() {
         return Err("o jogo não está instalado".into());
@@ -319,7 +322,7 @@ pub fn run() {
                 if let Ok(url) = std::env::var("GG77_AUTOTEST_URL") {
                     tauri::async_runtime::spawn(async move {
                         std::thread::sleep(std::time::Duration::from_secs(4));
-                        let r = launch_game(app.clone(), "autoteste".into(), url, "Autoteste".into());
+                        let r = launch_game(app.clone(), "autoteste".into(), url, "Autoteste".into()).await;
                         eprintln!("[gg77] autoteste: janela aberta {r:?}");
                         std::thread::sleep(std::time::Duration::from_secs(8));
                         close_game(app, "autoteste".into());
@@ -335,7 +338,7 @@ pub fn run() {
                             let r = packages::install_game(app.clone(), "autoteste".into(), update).await;
                             eprintln!("[gg77] autoteste: atualização {r:?}");
                         }
-                        let r = launch_installed_game(app.clone(), "autoteste".into(), "Autoteste".into());
+                        let r = launch_installed_game(app.clone(), "autoteste".into(), "Autoteste".into()).await;
                         eprintln!("[gg77] autoteste: janela aberta {r:?}");
                         std::thread::sleep(std::time::Duration::from_secs(8));
                         close_game(app, "autoteste".into());
